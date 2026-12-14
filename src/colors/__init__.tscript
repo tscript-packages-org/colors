@@ -1,0 +1,521 @@
+#*
+ * colors: named colors for the canvas, the 148 named colors of CSS (https://www.w3.org/TR/css-color-4/#named-colors)
+ * and functions to make, mix and use colors.
+ *
+ * A color is an Array `[red, green, blue]` with values from 0 to 1, as the canvas takes them, or
+ * `[red, green, blue, alpha]` with an opacity (alpha) from 0 (invisible) to 1.
+ *
+ * ```
+ * from colors import TOMATO, NAVY, fill, mix, withAlpha;
+ *
+ * fill(TOMATO);                            # canvas.setFillColor(1, 0.388, 0.278)
+ * canvas.fillRect(10, 10, 100, 50);
+ * fill(mix(TOMATO, NAVY, 0.5));            # halfway between both
+ * fill(withAlpha(NAVY, 0.3));              # see-through
+ * ```
+ *
+ * The colors are constants, but Arrays can be changed: copy one before changing it
+ * (`var c = Array(RED); c[0] = 0.5;`). The functions return new colors and never change their
+ * arguments.
+ *#
+
+# ------------------------------------------------------------------------------ making colors
+
+#*
+ * The color with the red, green and blue values from 0 to 255, as in CSS and image programs:
+ * `rgb(255, 165, 0)` is orange, `[1, 0.647, 0]`.
+ *#
+function rgb(red, green, blue) {
+    return [red / 255, green / 255, blue / 255];
+}
+
+#* The color with the red, green and blue values from 0 to 255 and an alpha from 0 to 1. *#
+function rgba(red, green, blue, alpha) {
+    return [red / 255, green / 255, blue / 255, alpha];
+}
+
+#*
+ * The color of a hex code as in CSS: `"#ff8800"`, `"#f80"` (one digit per value) or with alpha
+ * `"#ff880080"`, `"#f808"`; the `#` may be left out, letters may be upper case.
+ *#
+function hex(code) {
+    var s = String(code).toLowerCase();
+    if s.size() > 0 then if s[0:1] == "#" then s = s[1:s.size()];
+    var n = s.size();
+    if n != 3 and n != 4 and n != 6 and n != 8 then
+        throw "colors.hex: a hex code has 3, 4, 6 or 8 digits, not \"" + code + "\"";
+    var values = [];
+    var step = 2;
+    if n == 3 or n == 4 then step = 1;
+    for var i in 0:n // step do {
+        var value = 0;
+        for var j in 0:step do {
+            var digit = "0123456789abcdef".find(s[i * step + j:i * step + j + 1]);
+            if digit == null then throw "colors.hex: not a hex code: \"" + code + "\"";
+            value = 16 * value + digit;
+        }
+        if step == 1 then value = 17 * value;    # f is ff
+        values.push(value / 255);
+    }
+    return values;
+}
+
+#* The gray of the brightness from 0 (black) to 1 (white). *#
+function gray(brightness) {
+    return [brightness, brightness, brightness];
+}
+
+#*
+ * The color of a hue from 0 to 360 degrees (0 red, 120 green, 240 blue), a saturation from 0 (gray)
+ * to 1 and a lightness from 0 (black) over 0.5 (the pure color) to 1 (white), as `hsl()` in CSS.
+ *#
+function hsl(hue, saturation, lightness) {
+    var h = hue % 360;
+    var c = (1 - math.abs(2 * lightness - 1)) * saturation;
+    var x = c * (1 - math.abs((h / 60) % 2 - 1));
+    var m = lightness - c / 2;
+    var rgb_ = [c, 0, x];
+    if h < 60 then rgb_ = [c, x, 0];
+    else if h < 120 then rgb_ = [x, c, 0];
+    else if h < 180 then rgb_ = [0, c, x];
+    else if h < 240 then rgb_ = [0, x, c];
+    else if h < 300 then rgb_ = [x, 0, c];
+    return [rgb_[0] + m, rgb_[1] + m, rgb_[2] + m];
+}
+
+# ---------------------------------------------------------------------------- changing colors
+
+#*
+ * The color between `a` (`t` = 0) and `b` (`t` = 1): `mix(RED, BLUE, 0.5)` is purple. The alpha is
+ * mixed too (1 if a color has none).
+ *#
+function mix(a, b, t = 0.5) {
+    var result = [];
+    for var i in 0:3 do result.push(a[i] + (b[i] - a[i]) * t);
+    if a.size() > 3 or b.size() > 3 then result.push(alphaOf(a) + (alphaOf(b) - alphaOf(a)) * t);
+    return result;
+}
+
+#* The color mixed with white: `lighter(RED, 0.5)` is halfway to white. *#
+function lighter(color, amount = 0.25) {
+    return mix(color, WHITE, amount);
+}
+
+#* The color mixed with black: `darker(RED, 0.5)` is halfway to black. *#
+function darker(color, amount = 0.25) {
+    return mix(color, BLACK, amount);
+}
+
+#* The opposite color: `inverted(WHITE)` is black. The alpha stays. *#
+function inverted(color) {
+    var result = [1 - color[0], 1 - color[1], 1 - color[2]];
+    if color.size() > 3 then result.push(color[3]);
+    return result;
+}
+
+#* The gray of the same brightness as the color (as the eye sees it). *#
+function grayscale(color) {
+    var result = gray(brightness(color));
+    if color.size() > 3 then result.push(color[3]);
+    return result;
+}
+
+#* The color with the alpha (opacity) from 0 (invisible) to 1. *#
+function withAlpha(color, alpha) {
+    return [color[0], color[1], color[2], alpha];
+}
+
+# ----------------------------------------------------------------------- information on colors
+
+#* The alpha of the color: its fourth value, else 1. *#
+function alphaOf(color) {
+    if color.size() > 3 then return color[3];
+    return 1;
+}
+
+#* The brightness from 0 (black) to 1 (white), as the eye sees it: yellow is brighter than blue. *#
+function brightness(color) {
+    return 0.299 * color[0] + 0.587 * color[1] + 0.114 * color[2];
+}
+
+#* Whether the color is dark: white text is easier to read on it than black text. *#
+function isDark(color) {
+    return brightness(color) < 0.5;
+}
+
+#* The hex code of the color, as in CSS: `"#ff8800"`, with the alpha `"#ff880080"`. *#
+function toHex(color) {
+    var digits = "0123456789abcdef";
+    var result = "#";
+    for var i in 0:color.size() do {
+        var value = Integer(math.round(math.max(0, math.min(1, color[i])) * 255));
+        result += digits[value // 16:value // 16 + 1] + digits[value % 16:value % 16 + 1];
+    }
+    return result;
+}
+
+#*
+ * The color of a name: the name of a constant in any letter case, with or without spaces, `_`
+ * and `-` (`"dark slate gray"`, `"DARK_SLATE_GRAY"`, `"darkslategray"`), or a hex code. Throws if
+ * there is no such color.
+ *#
+function named(name) {
+    var key = String(name).toLowerCase().replace(" ", "").replace("_", "").replace("-", "");
+    if key.size() > 0 then if key[0:1] == "#" then return hex(key);
+    if not NAMES.has(key) then throw "colors.named: there is no color \"" + name + "\"";
+    return NAMES[key];
+}
+
+#* The names of all colors, as `named` takes them (`"darkslategray"`), in alphabetical order. *#
+function names() {
+    var result = NAMES.keys();
+    result.sort();
+    return result;
+}
+
+# --------------------------------------------------------------------------- using colors
+
+#* Sets the fill color of the canvas: `fill(RED)` is `canvas.setFillColor(1, 0, 0)`. *#
+function fill(color) {
+    canvas.setFillColor(color[0], color[1], color[2], alphaOf(color));
+}
+
+#* Sets the line color of the canvas: `line(RED)` is `canvas.setLineColor(1, 0, 0)`. *#
+function line(color) {
+    canvas.setLineColor(color[0], color[1], color[2], alphaOf(color));
+}
+
+#* Fills the whole canvas with the color. *#
+function background(color) {
+    fill(color);
+    canvas.fillRect(0, 0, canvas.width(), canvas.height());
+}
+
+# ------------------------------------------------------------------------------- named colors
+# the colors of CSS, by family
+
+# reds
+const INDIAN_RED   = rgb(205, 92, 92);
+const LIGHT_CORAL  = rgb(240, 128, 128);
+const SALMON       = rgb(250, 128, 114);
+const DARK_SALMON  = rgb(233, 150, 122);
+const LIGHT_SALMON = rgb(255, 160, 122);
+const CRIMSON      = rgb(220, 20, 60);
+const RED          = rgb(255, 0, 0);
+const FIRE_BRICK   = rgb(178, 34, 34);
+const DARK_RED     = rgb(139, 0, 0);
+
+# pinks
+const PINK              = rgb(255, 192, 203);
+const LIGHT_PINK        = rgb(255, 182, 193);
+const HOT_PINK          = rgb(255, 105, 180);
+const DEEP_PINK         = rgb(255, 20, 147);
+const MEDIUM_VIOLET_RED = rgb(199, 21, 133);
+const PALE_VIOLET_RED   = rgb(219, 112, 147);
+
+# oranges
+const CORAL       = rgb(255, 127, 80);
+const TOMATO      = rgb(255, 99, 71);
+const ORANGE_RED  = rgb(255, 69, 0);
+const DARK_ORANGE = rgb(255, 140, 0);
+const ORANGE      = rgb(255, 165, 0);
+
+# yellows
+const GOLD                   = rgb(255, 215, 0);
+const YELLOW                 = rgb(255, 255, 0);
+const LIGHT_YELLOW           = rgb(255, 255, 224);
+const LEMON_CHIFFON          = rgb(255, 250, 205);
+const LIGHT_GOLDENROD_YELLOW = rgb(250, 250, 210);
+const PAPAYA_WHIP            = rgb(255, 239, 213);
+const MOCCASIN               = rgb(255, 228, 181);
+const PEACH_PUFF             = rgb(255, 218, 185);
+const PALE_GOLDENROD         = rgb(238, 232, 170);
+const KHAKI                  = rgb(240, 230, 140);
+const DARK_KHAKI             = rgb(189, 183, 107);
+
+# purples
+const LAVENDER          = rgb(230, 230, 250);
+const THISTLE           = rgb(216, 191, 216);
+const PLUM              = rgb(221, 160, 221);
+const VIOLET            = rgb(238, 130, 238);
+const ORCHID            = rgb(218, 112, 214);
+const FUCHSIA           = rgb(255, 0, 255);
+const MAGENTA           = rgb(255, 0, 255);
+const MEDIUM_ORCHID     = rgb(186, 85, 211);
+const MEDIUM_PURPLE     = rgb(147, 112, 219);
+const REBECCA_PURPLE    = rgb(102, 51, 153);
+const BLUE_VIOLET       = rgb(138, 43, 226);
+const DARK_VIOLET       = rgb(148, 0, 211);
+const DARK_ORCHID       = rgb(153, 50, 204);
+const DARK_MAGENTA      = rgb(139, 0, 139);
+const PURPLE            = rgb(128, 0, 128);
+const INDIGO            = rgb(75, 0, 130);
+const SLATE_BLUE        = rgb(106, 90, 205);
+const DARK_SLATE_BLUE   = rgb(72, 61, 139);
+const MEDIUM_SLATE_BLUE = rgb(123, 104, 238);
+
+# greens
+const GREEN_YELLOW        = rgb(173, 255, 47);
+const CHARTREUSE          = rgb(127, 255, 0);
+const LAWN_GREEN          = rgb(124, 252, 0);
+const LIME                = rgb(0, 255, 0);
+const LIME_GREEN          = rgb(50, 205, 50);
+const PALE_GREEN          = rgb(152, 251, 152);
+const LIGHT_GREEN         = rgb(144, 238, 144);
+const MEDIUM_SPRING_GREEN = rgb(0, 250, 154);
+const SPRING_GREEN        = rgb(0, 255, 127);
+const MEDIUM_SEA_GREEN    = rgb(60, 179, 113);
+const SEA_GREEN           = rgb(46, 139, 87);
+const FOREST_GREEN        = rgb(34, 139, 34);
+const GREEN               = rgb(0, 128, 0);
+const DARK_GREEN          = rgb(0, 100, 0);
+const YELLOW_GREEN        = rgb(154, 205, 50);
+const OLIVE_DRAB          = rgb(107, 142, 35);
+const OLIVE               = rgb(128, 128, 0);
+const DARK_OLIVE_GREEN    = rgb(85, 107, 47);
+const MEDIUM_AQUAMARINE   = rgb(102, 205, 170);
+const DARK_SEA_GREEN      = rgb(143, 188, 139);
+const LIGHT_SEA_GREEN     = rgb(32, 178, 170);
+const DARK_CYAN           = rgb(0, 139, 139);
+const TEAL                = rgb(0, 128, 128);
+
+# blues
+const AQUA             = rgb(0, 255, 255);
+const CYAN             = rgb(0, 255, 255);
+const LIGHT_CYAN       = rgb(224, 255, 255);
+const PALE_TURQUOISE   = rgb(175, 238, 238);
+const AQUAMARINE       = rgb(127, 255, 212);
+const TURQUOISE        = rgb(64, 224, 208);
+const MEDIUM_TURQUOISE = rgb(72, 209, 204);
+const DARK_TURQUOISE   = rgb(0, 206, 209);
+const CADET_BLUE       = rgb(95, 158, 160);
+const STEEL_BLUE       = rgb(70, 130, 180);
+const LIGHT_STEEL_BLUE = rgb(176, 196, 222);
+const POWDER_BLUE      = rgb(176, 224, 230);
+const LIGHT_BLUE       = rgb(173, 216, 230);
+const SKY_BLUE         = rgb(135, 206, 235);
+const LIGHT_SKY_BLUE   = rgb(135, 206, 250);
+const DEEP_SKY_BLUE    = rgb(0, 191, 255);
+const DODGER_BLUE      = rgb(30, 144, 255);
+const CORNFLOWER_BLUE  = rgb(100, 149, 237);
+const ROYAL_BLUE       = rgb(65, 105, 225);
+const BLUE             = rgb(0, 0, 255);
+const MEDIUM_BLUE      = rgb(0, 0, 205);
+const DARK_BLUE        = rgb(0, 0, 139);
+const NAVY             = rgb(0, 0, 128);
+const MIDNIGHT_BLUE    = rgb(25, 25, 112);
+
+# browns
+const CORNSILK        = rgb(255, 248, 220);
+const BLANCHED_ALMOND = rgb(255, 235, 205);
+const BISQUE          = rgb(255, 228, 196);
+const NAVAJO_WHITE    = rgb(255, 222, 173);
+const WHEAT           = rgb(245, 222, 179);
+const BURLY_WOOD      = rgb(222, 184, 135);
+const TAN             = rgb(210, 180, 140);
+const ROSY_BROWN      = rgb(188, 143, 143);
+const SANDY_BROWN     = rgb(244, 164, 96);
+const GOLDENROD       = rgb(218, 165, 32);
+const DARK_GOLDENROD  = rgb(184, 134, 11);
+const PERU            = rgb(205, 133, 63);
+const CHOCOLATE       = rgb(210, 105, 30);
+const SADDLE_BROWN    = rgb(139, 69, 19);
+const SIENNA          = rgb(160, 82, 45);
+const BROWN           = rgb(165, 42, 42);
+const MAROON          = rgb(128, 0, 0);
+
+# whites
+const WHITE          = rgb(255, 255, 255);
+const SNOW           = rgb(255, 250, 250);
+const HONEYDEW       = rgb(240, 255, 240);
+const MINT_CREAM     = rgb(245, 255, 250);
+const AZURE          = rgb(240, 255, 255);
+const ALICE_BLUE     = rgb(240, 248, 255);
+const GHOST_WHITE    = rgb(248, 248, 255);
+const WHITE_SMOKE    = rgb(245, 245, 245);
+const SEASHELL       = rgb(255, 245, 238);
+const BEIGE          = rgb(245, 245, 220);
+const OLD_LACE       = rgb(253, 245, 230);
+const FLORAL_WHITE   = rgb(255, 250, 240);
+const IVORY          = rgb(255, 255, 240);
+const ANTIQUE_WHITE  = rgb(250, 235, 215);
+const LINEN          = rgb(250, 240, 230);
+const LAVENDER_BLUSH = rgb(255, 240, 245);
+const MISTY_ROSE     = rgb(255, 228, 225);
+
+# grays
+const GAINSBORO        = rgb(220, 220, 220);
+const LIGHT_GRAY       = rgb(211, 211, 211);
+const SILVER           = rgb(192, 192, 192);
+const DARK_GRAY        = rgb(169, 169, 169);
+const GRAY             = rgb(128, 128, 128);
+const DIM_GRAY         = rgb(105, 105, 105);
+const LIGHT_SLATE_GRAY = rgb(119, 136, 153);
+const SLATE_GRAY       = rgb(112, 128, 144);
+const DARK_SLATE_GRAY  = rgb(47, 79, 79);
+const BLACK            = rgb(0, 0, 0);
+
+# the spellings of CSS with "grey"
+const GREY             = GRAY;
+const LIGHT_GREY       = LIGHT_GRAY;
+const DARK_GREY        = DARK_GRAY;
+const DIM_GREY         = DIM_GRAY;
+const SLATE_GREY       = SLATE_GRAY;
+const LIGHT_SLATE_GREY = LIGHT_SLATE_GRAY;
+const DARK_SLATE_GREY  = DARK_SLATE_GRAY;
+
+# without a color: alpha 0
+const TRANSPARENT = [0, 0, 0, 0];
+
+#* The colors by name, as `named` takes them. *#
+const NAMES = {
+    "aliceblue": ALICE_BLUE,
+    "antiquewhite": ANTIQUE_WHITE,
+    "aqua": AQUA,
+    "aquamarine": AQUAMARINE,
+    "azure": AZURE,
+    "beige": BEIGE,
+    "bisque": BISQUE,
+    "black": BLACK,
+    "blanchedalmond": BLANCHED_ALMOND,
+    "blue": BLUE,
+    "blueviolet": BLUE_VIOLET,
+    "brown": BROWN,
+    "burlywood": BURLY_WOOD,
+    "cadetblue": CADET_BLUE,
+    "chartreuse": CHARTREUSE,
+    "chocolate": CHOCOLATE,
+    "coral": CORAL,
+    "cornflowerblue": CORNFLOWER_BLUE,
+    "cornsilk": CORNSILK,
+    "crimson": CRIMSON,
+    "cyan": CYAN,
+    "darkblue": DARK_BLUE,
+    "darkcyan": DARK_CYAN,
+    "darkgoldenrod": DARK_GOLDENROD,
+    "darkgray": DARK_GRAY,
+    "darkgreen": DARK_GREEN,
+    "darkgrey": DARK_GREY,
+    "darkkhaki": DARK_KHAKI,
+    "darkmagenta": DARK_MAGENTA,
+    "darkolivegreen": DARK_OLIVE_GREEN,
+    "darkorange": DARK_ORANGE,
+    "darkorchid": DARK_ORCHID,
+    "darkred": DARK_RED,
+    "darksalmon": DARK_SALMON,
+    "darkseagreen": DARK_SEA_GREEN,
+    "darkslateblue": DARK_SLATE_BLUE,
+    "darkslategray": DARK_SLATE_GRAY,
+    "darkslategrey": DARK_SLATE_GREY,
+    "darkturquoise": DARK_TURQUOISE,
+    "darkviolet": DARK_VIOLET,
+    "deeppink": DEEP_PINK,
+    "deepskyblue": DEEP_SKY_BLUE,
+    "dimgray": DIM_GRAY,
+    "dimgrey": DIM_GREY,
+    "dodgerblue": DODGER_BLUE,
+    "firebrick": FIRE_BRICK,
+    "floralwhite": FLORAL_WHITE,
+    "forestgreen": FOREST_GREEN,
+    "fuchsia": FUCHSIA,
+    "gainsboro": GAINSBORO,
+    "ghostwhite": GHOST_WHITE,
+    "gold": GOLD,
+    "goldenrod": GOLDENROD,
+    "gray": GRAY,
+    "green": GREEN,
+    "greenyellow": GREEN_YELLOW,
+    "grey": GREY,
+    "honeydew": HONEYDEW,
+    "hotpink": HOT_PINK,
+    "indianred": INDIAN_RED,
+    "indigo": INDIGO,
+    "ivory": IVORY,
+    "khaki": KHAKI,
+    "lavender": LAVENDER,
+    "lavenderblush": LAVENDER_BLUSH,
+    "lawngreen": LAWN_GREEN,
+    "lemonchiffon": LEMON_CHIFFON,
+    "lightblue": LIGHT_BLUE,
+    "lightcoral": LIGHT_CORAL,
+    "lightcyan": LIGHT_CYAN,
+    "lightgoldenrodyellow": LIGHT_GOLDENROD_YELLOW,
+    "lightgray": LIGHT_GRAY,
+    "lightgreen": LIGHT_GREEN,
+    "lightgrey": LIGHT_GREY,
+    "lightpink": LIGHT_PINK,
+    "lightsalmon": LIGHT_SALMON,
+    "lightseagreen": LIGHT_SEA_GREEN,
+    "lightskyblue": LIGHT_SKY_BLUE,
+    "lightslategray": LIGHT_SLATE_GRAY,
+    "lightslategrey": LIGHT_SLATE_GREY,
+    "lightsteelblue": LIGHT_STEEL_BLUE,
+    "lightyellow": LIGHT_YELLOW,
+    "lime": LIME,
+    "limegreen": LIME_GREEN,
+    "linen": LINEN,
+    "magenta": MAGENTA,
+    "maroon": MAROON,
+    "mediumaquamarine": MEDIUM_AQUAMARINE,
+    "mediumblue": MEDIUM_BLUE,
+    "mediumorchid": MEDIUM_ORCHID,
+    "mediumpurple": MEDIUM_PURPLE,
+    "mediumseagreen": MEDIUM_SEA_GREEN,
+    "mediumslateblue": MEDIUM_SLATE_BLUE,
+    "mediumspringgreen": MEDIUM_SPRING_GREEN,
+    "mediumturquoise": MEDIUM_TURQUOISE,
+    "mediumvioletred": MEDIUM_VIOLET_RED,
+    "midnightblue": MIDNIGHT_BLUE,
+    "mintcream": MINT_CREAM,
+    "mistyrose": MISTY_ROSE,
+    "moccasin": MOCCASIN,
+    "navajowhite": NAVAJO_WHITE,
+    "navy": NAVY,
+    "oldlace": OLD_LACE,
+    "olive": OLIVE,
+    "olivedrab": OLIVE_DRAB,
+    "orange": ORANGE,
+    "orangered": ORANGE_RED,
+    "orchid": ORCHID,
+    "palegoldenrod": PALE_GOLDENROD,
+    "palegreen": PALE_GREEN,
+    "paleturquoise": PALE_TURQUOISE,
+    "palevioletred": PALE_VIOLET_RED,
+    "papayawhip": PAPAYA_WHIP,
+    "peachpuff": PEACH_PUFF,
+    "peru": PERU,
+    "pink": PINK,
+    "plum": PLUM,
+    "powderblue": POWDER_BLUE,
+    "purple": PURPLE,
+    "rebeccapurple": REBECCA_PURPLE,
+    "red": RED,
+    "rosybrown": ROSY_BROWN,
+    "royalblue": ROYAL_BLUE,
+    "saddlebrown": SADDLE_BROWN,
+    "salmon": SALMON,
+    "sandybrown": SANDY_BROWN,
+    "seagreen": SEA_GREEN,
+    "seashell": SEASHELL,
+    "sienna": SIENNA,
+    "silver": SILVER,
+    "skyblue": SKY_BLUE,
+    "slateblue": SLATE_BLUE,
+    "slategray": SLATE_GRAY,
+    "slategrey": SLATE_GREY,
+    "snow": SNOW,
+    "springgreen": SPRING_GREEN,
+    "steelblue": STEEL_BLUE,
+    "tan": TAN,
+    "teal": TEAL,
+    "thistle": THISTLE,
+    "tomato": TOMATO,
+    "transparent": TRANSPARENT,
+    "turquoise": TURQUOISE,
+    "violet": VIOLET,
+    "wheat": WHEAT,
+    "white": WHITE,
+    "whitesmoke": WHITE_SMOKE,
+    "yellow": YELLOW,
+    "yellowgreen": YELLOW_GREEN
+};

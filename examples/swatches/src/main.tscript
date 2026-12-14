@@ -1,0 +1,20 @@
+# Shows all named colors of the package colors as swatches, with their names.
+from colors import WHITE, BLACK, named, names, fill, background, isDark;
+
+const COLUMNS = 6;
+const WIDTH = 200;
+const HEIGHT = 30;
+
+background(WHITE);
+canvas.setFont("Helvetica", 12);
+var all = names();
+for var i in 0:all.size() do {
+    var color = named(all[i]);
+    var x = (i % COLUMNS) * WIDTH;
+    var y = (i // COLUMNS) * HEIGHT;
+    fill(color);
+    canvas.fillRect(x, y, WIDTH, HEIGHT);
+    # white text on dark colors, black text on light ones
+    if isDark(color) then fill(WHITE); else fill(BLACK);
+    canvas.text(x + 6, y + 8, all[i]);
+}

@@ -1,0 +1,9 @@
+[package]
+name = "swatches"
+version = "0.1.0"
+
+[dependencies]
+colors = { path = "../.." }
+
+[run]
+main = "main"
